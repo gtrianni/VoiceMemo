@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#0a0a0a" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="VoiceMemo" />
+<link rel="manifest" href="manifest.json" />
+<title>VoiceMemo AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+:root {
+  --bg: #0a0a0a;
+  --surface: #141414;
+  --surface2: #1e1e1e;
+  --border: #2a2a2a;
+  --text: #f0ede8;
+  --muted: #888;
+  --accent: #e8452a;
+  --accent2: #f0b429;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bot: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'Syne', sans-serif; overflow: hidden; }
+
+/* App shell */
+#app { display: flex; flex-direction: column; height: 100%; padding-top: var(--safe-top); }
+
+/* Header */
+.hdr { padding: 18px 20px 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.hdr-logo { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+.hdr-logo span { color: var(--accent); }
+.hdr-count { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--muted); background: var(--surface2); padding: 4px 10px; border-radius: 20px; border: 1px solid var(--border); }
+
+/* Tab bar */
+.tabs { display: flex; padding: 12px 16px; gap: 8px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.tab { flex: 1; padding: 9px 4px; font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 600; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; letter-spacing: 0.3px; transition: all 0.18s; }
+.tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* Scrollable content */
+.content { flex: 1; overflow-y: auto; padding: 16px; padding-bottom: calc(16px + var(--safe-bot)); }
+.pane { display: none; }
+.pane.active { display: block; }
+
+/* Record pane */
+.rec-center { display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 24px 0; }
+.timer-big { font-family: 'DM Mono', monospace; font-size: 52px; font-weight: 300; letter-spacing: -2px; color: var(--text); }
+.timer-big.running { color: var(--accent); }
+.wv { display: flex; align-items: center; gap: 4px; height: 36px; }
+.wv-bar { width: 5px; border-radius: 3px; background: var(--accent); height: 8px; transition: height 0.1s; }
+@keyframes wb { 0%,100%{height:6px} 50%{height:32px} }
+.wv.on .wv-bar:nth-child(1){animation:wb .7s .00s infinite;}
+.wv.on .wv-bar:nth-child(2){animation:wb .7s .10s infinite;}
+.wv.on .wv-bar:nth-child(3){animation:wb .7s .20s infinite;}
+.wv.on .wv-bar:nth-child(4){animation:wb .7s .30s infinite;}
+.wv.on .wv-bar:nth-child(5){animation:wb .7s .15s infinite;}
+.wv.on .wv-bar:nth-child(6){animation:wb .7s .05s infinite;}
+.wv.on .wv-bar:nth-child(7){animation:wb .7s .25s infinite;}
+
+.rec-ring { position: relative; width: 100px; height: 100px; }
+.rec-ring-svg { position: absolute; top: 0; left: 0; transform: rotate(-90deg); }
+.rec-ring-track { fill: none; stroke: var(--surface2); stroke-width: 3; }
+.rec-ring-prog { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 283; stroke-dashoffset: 283; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.rec-btn-inner { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 72px; height: 72px; border-radius: 50%; background: var(--accent); border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform 0.15s, background 0.2s; }
+.rec-btn-inner:active { transform: translate(-50%,-50%) scale(0.93); }
+.rec-btn-inner.on { background: var(--surface2); border: 2px solid var(--accent); }
+.rec-btn-inner svg { pointer-events: none; }
+.rec-hint { font-size: 13px; color: var(--muted); letter-spacing: 0.5px; }
+
+/* Preview card */
+.preview-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-top: 8px; }
+.preview-label { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; margin-bottom: 10px; }
+.preview-card audio { width: 100%; height: 40px; }
+.name-inp { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; font-family: 'Syne', sans-serif; font-size: 14px; color: var(--text); margin: 10px 0; }
+.name-inp:focus { outline: none; border-color: var(--accent); }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { padding: 10px 16px; border-radius: 10px; font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--text); display: flex; align-items: center; gap: 6px; letter-spacing: 0.3px; transition: all 0.15s; }
+.btn:active { transform: scale(0.96); }
+.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn.danger { color: #e24b4a; border-color: #e24b4a33; }
+.btn.ghost { color: var(--muted); }
+
+/* Upload pane */
+.drop { border: 2px dashed var(--border); border-radius: 16px; padding: 40px 20px; text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+.drop.over { border-color: var(--accent); background: #e8452a10; }
+.drop-icon { font-size: 40px; margin-bottom: 12px; }
+.drop h3 { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
+.drop p { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+.btn-upload { display: inline-flex; align-items: center; gap: 8px; padding: 11px 22px; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; transition: background 0.15s; }
+.btn-upload:active { background: var(--border); }
+
+/* Memo list */
+.memo-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; transition: border-color 0.2s; }
+.memo-card.done { border-left: 3px solid #3da85a; }
+.memo-card.error { border-left: 3px solid var(--accent); }
+.memo-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.memo-info h4 { font-size: 15px; font-weight: 700; margin-bottom: 3px; }
+.memo-info .meta { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); }
+.memo-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.icon-btn { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 16px; transition: all 0.15s; }
+.icon-btn:active { transform: scale(0.92); }
+.icon-btn.accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+.badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 20px; letter-spacing: 0.3px; margin-bottom: 8px; }
+.badge.done { background: #3da85a22; color: #3da85a; }
+.badge.idle { background: var(--surface2); color: var(--muted); }
+.badge.loading { background: #f0b42922; color: var(--accent2); }
+.badge.error { background: #e8452a22; color: var(--accent); }
+.transcript { background: var(--surface2); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.75; color: #ccc; max-height: 180px; overflow-y: auto; white-space: pre-wrap; margin-top: 8px; font-family: 'DM Mono', monospace; }
+.transcript-actions { display: flex; gap: 6px; margin-top: 8px; }
+.memo-audio { width: 100%; height: 36px; margin-bottom: 6px; }
+.empty { text-align: center; padding: 48px 20px; color: var(--muted); }
+.empty-icon { font-size: 48px; margin-bottom: 12px; }
+.empty h3 { font-size: 16px; font-weight: 700; margin-bottom: 6px; color: var(--text); }
+.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #f0b42944; border-top-color: var(--accent2); border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Settings */
+.settings-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+.settings-card h3 { font-size: 13px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+.settings-card p { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 10px; }
+.api-inp { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; font-family: 'DM Mono', monospace; font-size: 13px; color: var(--text); }
+.api-inp:focus { outline: none; border-color: var(--accent); }
+.save-msg { font-size: 12px; color: #3da85a; margin-top: 6px; display: none; }
+.install-tip { background: #f0b42910; border: 1px solid #f0b42933; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+.install-tip h4 { font-size: 14px; font-weight: 700; color: var(--accent2); margin-bottom: 6px; }
+.install-tip p { font-size: 13px; color: #ccc; line-height: 1.6; margin: 0; }
+.install-tip ol { font-size: 13px; color: #ccc; line-height: 2; padding-left: 18px; }
+
+/* Toast */
+.toast { position: fixed; bottom: calc(24px + var(--safe-bot)); left: 50%; transform: translateX(-50%) translateY(20px); background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 20px; font-size: 13px; font-weight: 600; opacity: 0; transition: all 0.25s; pointer-events: none; z-index: 999; white-space: nowrap; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="hdr">
+    <div class="hdr-logo">Voice<span>Memo</span> AI</div>
+    <div class="hdr-count" id="memoCount">0 memo</div>
+  </header>
+  <nav class="tabs">
+    <button class="tab active" onclick="showPane('record',this)">● Registra</button>
+    <button class="tab" onclick="showPane('upload',this)">↑ Carica</button>
+    <button class="tab" onclick="showPane('memos',this)">≡ Memo</button>
+    <button class="tab" onclick="showPane('settings',this)">⚙ Setup</button>
+  </nav>
+
+  <div class="content">
+
+    <!-- RECORD -->
+    <div class="pane active" id="pane-record">
+      <div class="rec-center">
+        <div class="timer-big" id="timerDisp">0:00</div>
+        <div class="wv" id="waveform">
+          <div class="wv-bar"></div><div class="wv-bar"></div><div class="wv-bar"></div>
+          <div class="wv-bar"></div><div class="wv-bar"></div><div class="wv-bar"></div>
+          <div class="wv-bar"></div>
+        </div>
+        <div class="rec-ring">
+          <svg class="rec-ring-svg" width="100" height="100" viewBox="0 0 100 100">
+            <circle class="rec-ring-track" cx="50" cy="50" r="45"/>
+            <circle class="rec-ring-prog" id="ringProg" cx="50" cy="50" r="45"/>
+          </svg>
+          <button class="rec-btn-inner" id="recBtn" onclick="toggleRec()" aria-label="Registra">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" id="recIcon">
+              <circle cx="12" cy="12" r="6" fill="white" stroke="none"/>
+            </svg>
+          </button>
+        </div>
+        <div class="rec-hint" id="recHint">Tocca per registrare</div>
+      </div>
+
+      <div class="preview-card" id="previewCard" style="display:none">
+        <div class="preview-label">Anteprima registrazione</div>
+        <audio id="previewAudio" controls class="memo-audio"></audio>
+        <input class="name-inp" id="memoName" placeholder="Nome memo (es. Chiamata Mario)" />
+        <div class="btn-row">
+          <button class="btn primary" onclick="saveAndTranscribe()">✦ Salva e trascrivi</button>
+          <button class="btn" onclick="saveOnly()">↓ Salva</button>
+          <button class="btn danger" onclick="discardRec()">✕ Scarta</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- UPLOAD -->
+    <div class="pane" id="pane-upload">
+      <div class="drop" id="dropZone" onclick="document.getElementById('fileIn').click()">
+        <div class="drop-icon">🎙</div>
+        <h3>Carica file audio</h3>
+        <p>Trascina qui oppure tocca per scegliere<br>.m4a · .mp3 · .wav · .ogg · .opus · .aac</p>
+        <div class="btn-upload">↑ Scegli file</div>
+        <input type="file" id="fileIn" accept="audio/*" multiple style="display:none" />
+      </div>
+    </div>
+
+    <!-- MEMOS -->
+    <div class="pane" id="pane-memos">
+      <div id="memoList"></div>
+      <div class="empty" id="emptyMemos">
+        <div class="empty-icon">🎙</div>
+        <h3>Nessun memo ancora</h3>
+        <p>Registra o carica un file audio per iniziare</p>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="pane" id="pane-settings">
+      <div class="install-tip" id="installTip">
+        <h4>📲 Come installare l'app</h4>
+        <ol>
+          <li>Apri questa pagina in <strong>Chrome</strong> su Android</li>
+          <li>Tocca i <strong>tre puntini</strong> in alto a destra</li>
+          <li>Scegli <strong>"Aggiungi a schermata Home"</strong></li>
+          <li>Conferma — l'icona apparirà sul desktop!</li>
+        </ol>
+      </div>
+      <div class="settings-card">
+        <h3>API Key Anthropic</h3>
+        <p>Necessaria per la trascrizione AI. Ottienila gratis su <a href="https://console.anthropic.com" style="color:var(--accent)">console.anthropic.com</a></p>
+        <input class="api-inp" type="password" id="apiKeyInp" placeholder="sk-ant-api03-..." />
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button class="btn primary" onclick="saveApiKey()">Salva chiave</button>
+          <button class="btn ghost" onclick="clearApiKey()">Rimuovi</button>
+        </div>
+        <div class="save-msg" id="saveMsg">✓ Chiave salvata</div>
+      </div>
+      <div class="settings-card">
+        <h3>Dati</h3>
+        <p id="storageInfo">Caricamento...</p>
+        <button class="btn danger" onclick="if(confirm('Eliminare tutti i memo?'))clearAll()">Elimina tutto</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ── DB ──────────────────────────────────────────────────
+let db, memos = [];
+
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('VoiceMemoAI', 3);
+    r.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('memos')) d.createObjectStore('memos', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', { keyPath: 'key' });
+    };
+    r.onsuccess = e => { db = e.target.result; res(); };
+    r.onerror = () => rej(r.error);
+  });
+}
+const tx = (store, mode = 'readonly') => db.transaction(store, mode).objectStore(store);
+const dbPut = (store, val) => new Promise((res, rej) => { const r = tx(store,'readwrite').put(val); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); });
+const dbGetAll = store => new Promise((res, rej) => { const r = tx(store).getAll(); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
+const dbDelete = (store, key) => new Promise((res, rej) => { const r = tx(store,'readwrite').delete(key); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); });
+const dbClear = store => new Promise((res, rej) => { const r = tx(store,'readwrite').clear(); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error); });
+
+async function init() {
+  await openDB();
+  const saved = await dbGetAll('memos');
+  memos = saved.sort((a,b) => b.ts - a.ts);
+  const settings = await dbGetAll('settings');
+  const k = settings.find(s => s.key === 'apiKey');
+  if (k) document.getElementById('apiKeyInp').value = k.value;
+  updateCount();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
+
+// ── Tabs ─────────────────────────────────────────────────
+function showPane(name, btn) {
+  document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  document.getElementById('pane-' + name).classList.add('active');
+  btn.classList.add('active');
+  if (name === 'memos') renderMemos();
+  if (name === 'settings') updateStorageInfo();
+}
+
+// ── Recording ────────────────────────────────────────────
+let mediaRec, chunks=[], recOn=false, recSecs=0, recTimer, lastBlob=null;
+
+async function toggleRec() {
+  if (recOn) stopRec(); else await startRec();
+}
+
+async function startRec() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    chunks = [];
+    mediaRec = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg' });
+    mediaRec.ondataavailable = e => chunks.push(e.data);
+    mediaRec.onstop = () => {
+      lastBlob = new Blob(chunks, { type: mediaRec.mimeType });
+      document.getElementById('previewAudio').src = URL.createObjectURL(lastBlob);
+      document.getElementById('previewCard').style.display = 'block';
+      stream.getTracks().forEach(t => t.stop());
+    };
+    mediaRec.start(200);
+    recOn = true; recSecs = 0;
+    recTimer = setInterval(() => {
+      recSecs++;
+      const m = Math.floor(recSecs/60), s = recSecs % 60;
+      const el = document.getElementById('timerDisp');
+      el.textContent = m + ':' + (s<10?'0':'') + s;
+      el.classList.add('running');
+      const prog = document.getElementById('ringProg');
+      const max = 120, pct = Math.min(recSecs / max, 1);
+      prog.style.strokeDashoffset = 283 - 283 * pct;
+    }, 1000);
+    document.getElementById('recBtn').classList.add('on');
+    document.getElementById('recIcon').innerHTML = '<rect x="7" y="7" width="10" height="10" rx="2" fill="white" stroke="none"/>';
+    document.getElementById('recHint').textContent = 'Tocca per fermare';
+    document.getElementById('waveform').classList.add('on');
+  } catch(e) {
+    toast('⚠ Permesso microfono negato');
+  }
+}
+
+function stopRec() {
+  if (mediaRec && mediaRec.state !== 'inactive') mediaRec.stop();
+  recOn = false; clearInterval(recTimer);
+  document.getElementById('recBtn').classList.remove('on');
+  document.getElementById('recIcon').innerHTML = '<circle cx="12" cy="12" r="6" fill="white" stroke="none"/>';
+  document.getElementById('recHint').textContent = 'Tocca per registrare di nuovo';
+  document.getElementById('timerDisp').classList.remove('running');
+  document.getElementById('waveform').classList.remove('on');
+}
+
+function discardRec() {
+  lastBlob = null;
+  document.getElementById('previewCard').style.display = 'none';
+  document.getElementById('timerDisp').textContent = '0:00';
+  document.getElementById('memoName').value = '';
+  document.getElementById('ringProg').style.strokeDashoffset = 283;
+}
+
+async function buildMemo() {
+  const now = new Date();
+  const name = document.getElementById('memoName').value.trim() ||
+    'Memo ' + now.toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const ab = await lastBlob.arrayBuffer();
+  return { id: Date.now(), name, audioData: ab, mimeType: lastBlob.type, duration: recSecs, status:'idle', transcript:'', error:'', ts: now.getTime() };
+}
+
+async function saveAndTranscribe() {
+  const memo = await buildMemo();
+  await dbPut('memos', memo); memos.unshift(memo); updateCount();
+  discardRec();
+  showPane('memos', document.querySelectorAll('.tab')[2]);
+  setTimeout(() => transcribe(memo.id), 400);
+}
+
+async function saveOnly() {
+  const memo = await buildMemo();
+  await dbPut('memos', memo); memos.unshift(memo); updateCount();
+  discardRec();
+  showPane('memos', document.querySelectorAll('.tab')[2]);
+  toast('✓ Memo salvato');
+}
+
+// ── Upload ───────────────────────────────────────────────
+const dz = document.getElementById('dropZone');
+const fi = document.getElementById('fileIn');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); handleFiles(e.dataTransfer.files); });
+fi.addEventListener('change', () => { handleFiles(fi.files); fi.value = ''; });
+
+async function handleFiles(files) {
+  for (const f of [...files]) {
+    if (!f.type.startsWith('audio/') && !f.name.match(/\.(m4a|mp3|wav|ogg|opus|aac|flac|webm)$/i)) continue;
+    const ab = await f.arrayBuffer();
+    const memo = { id: Date.now()+Math.random(), name: f.name.replace(/\.[^.]+$/,''), audioData: ab, mimeType: f.type||'audio/mpeg', duration:0, status:'idle', transcript:'', error:'', ts: Date.now() };
+    await dbPut('memos', memo); memos.unshift(memo);
+  }
+  updateCount();
+  showPane('memos', document.querySelectorAll('.tab')[2]);
+  toast('✓ File caricati');
+}
+
+// ── Render memos ─────────────────────────────────────────
+function renderMemos() {
+  const list = document.getElementById('memoList');
+  const empty = document.getElementById('emptyMemos');
+  if (!memos.length) { list.innerHTML=''; empty.style.display='block'; return; }
+  empty.style.display='none';
+  list.innerHTML = memos.map(m => {
+    const url = URL.createObjectURL(new Blob([m.audioData],{type:m.mimeType}));
+    const date = new Date(m.ts).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
+    return `<div class="memo-card ${m.status}" id="mc-${m.id}">
+      <div class="memo-top">
+        <div class="memo-info">
+          <h4>${esc(m.name)}</h4>
+          <div class="meta">${date}</div>
+        </div>
+        <div class="memo-actions">
+          ${m.status==='idle'||m.status==='error' ? `<button class="icon-btn accent" onclick="transcribe('${m.id}')" title="Trascrivi">✦</button>` : ''}
+          ${m.status==='loading' ? `<div class="icon-btn" style="pointer-events:none"><div class="spinner"></div></div>` : ''}
+          <button class="icon-btn" onclick="delMemo('${m.id}')" title="Elimina">✕</button>
+        </div>
+      </div>
+      <audio src="${url}" controls class="memo-audio"></audio>
+      <div>${badgeHtml(m.status)}</div>
+      ${m.transcript ? `<div class="transcript">${esc(m.transcript)}</div>
+        <div class="transcript-actions">
+          <button class="btn" onclick="copyT('${m.id}')">⎘ Copia</button>
+          <button class="btn" onclick="dlT('${m.id}')">↓ TXT</button>
+        </div>` : ''}
+      ${m.error ? `<div style="font-size:12px;color:var(--accent);margin-top:6px;">${esc(m.error)}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function badgeHtml(s) {
+  if (s==='done') return '<span class="badge done">✓ Trascritto</span>';
+  if (s==='loading') return '<span class="badge loading">⏳ In corso...</span>';
+  if (s==='error') return '<span class="badge error">⚠ Errore</span>';
+  return '<span class="badge idle">In attesa</span>';
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+// ── Transcribe ───────────────────────────────────────────
+async function transcribe(id) {
+  const m = memos.find(x => String(x.id)===String(id));
+  if (!m) return;
+  const apiKey = document.getElementById('apiKeyInp').value.trim();
+  if (!apiKey) { showPane('settings', document.querySelectorAll('.tab')[3]); toast('⚠ Inserisci prima la API key'); return; }
+  m.status='loading'; m.error='';
+  renderMemos();
+  try {
+    const blob = new Blob([m.audioData],{type:m.mimeType});
+    const b64 = await toB64(blob);
+    const res = await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01'},
+      body:JSON.stringify({
+        model:'claude-sonnet-4-20250514', max_tokens:4096,
+        messages:[{role:'user',content:[
+          {type:'document',source:{type:'base64',media_type:m.mimeType,data:b64}},
+          {type:'text',text:'Trascrivi questo memo vocale in italiano. Se ci sono più interlocutori distinguili con "Persona A:" e "Persona B:". Scrivi solo la trascrizione senza commenti aggiuntivi.'}
+        ]}]
+      })
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message);
+    m.transcript = data.content?.map(b=>b.text||'').join('')||'';
+    m.status = 'done';
+    toast('✓ Trascrizione completata');
+  } catch(e) {
+    m.status='error'; m.error=e.message||'Errore sconosciuto';
+    toast('⚠ ' + (e.message||'Errore'));
+  }
+  await dbPut('memos', m);
+  renderMemos();
+}
+
+function toB64(blob){
+  return new Promise((res,rej)=>{
+    const r=new FileReader();
+    r.onload=()=>res(r.result.split(',')[1]);
+    r.onerror=()=>rej(new Error('Lettura fallita'));
+    r.readAsDataURL(blob);
+  });
+}
+
+async function delMemo(id){
+  const m = memos.find(x=>String(x.id)===String(id));
+  if (!m) return;
+  await dbDelete('memos', m.id);
+  memos = memos.filter(x=>String(x.id)!==String(id));
+  updateCount(); renderMemos();
+}
+
+function copyT(id){
+  const m=memos.find(x=>String(x.id)===String(id));
+  if(m) navigator.clipboard?.writeText(m.transcript).then(()=>toast('✓ Copiato')).catch(()=>toast('⚠ Impossibile copiare'));
+}
+function dlT(id){
+  const m=memos.find(x=>String(x.id)===String(id));
+  if(!m)return;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([m.transcript],{type:'text/plain;charset=utf-8'}));
+  a.download=m.name+'.txt'; a.click();
+}
+
+// ── Settings ─────────────────────────────────────────────
+async function saveApiKey(){
+  const v = document.getElementById('apiKeyInp').value.trim();
+  await dbPut('settings',{key:'apiKey',value:v});
+  const msg = document.getElementById('saveMsg');
+  msg.style.display='block'; setTimeout(()=>msg.style.display='none',2000);
+}
+async function clearApiKey(){
+  document.getElementById('apiKeyInp').value='';
+  await dbDelete('settings','apiKey');
+  toast('Chiave rimossa');
+}
+async function clearAll(){
+  await dbClear('memos'); memos=[];
+  updateCount(); renderMemos(); toast('✓ Tutto eliminato');
+}
+async function updateStorageInfo(){
+  const bytes = memos.reduce((acc,m)=>(m.audioData?.byteLength||0)+acc, 0);
+  document.getElementById('storageInfo').textContent = `${memos.length} memo · ${(bytes/1024/1024).toFixed(1)} MB usati`;
+}
+
+function updateCount(){
+  document.getElementById('memoCount').textContent = memos.length + (memos.length===1?' memo':' memo');
+}
+
+// ── Toast ────────────────────────────────────────────────
+let toastTimer;
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),2200);
+}
+
+init();
+</script>
+</body>
+</html>
